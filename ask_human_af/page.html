@@ -80,18 +80,21 @@ function card(r) {
   node.append(actions);
   return node;
 }
+let movedAt = -Infinity;
 async function refresh() {
   let rows;
   try { rows = await api("api/requests?status=pending"); }
   catch (err) { statusEl.textContent = `Queue unreachable: ${err.message}`; return; }
   if (statusEl.textContent.startsWith("Queue unreachable")) statusEl.textContent = "";
   const live = new Set(rows.map(r => r.id));
-  for (const [id, node] of shown) if (!live.has(id)) { node.remove(); shown.delete(id); }
+  for (const [id, node] of shown) if (!live.has(id)) { node.remove(); shown.delete(id); movedAt = performance.now(); }
   list.querySelector(".empty")?.remove();
   for (const r of rows) if (!shown.has(r.id)) { shown.set(r.id, card(r)); list.append(shown.get(r.id)); }
   if (!rows.length) list.append(el("div", { className: "empty", textContent: "Nothing waiting." }));
   document.title = rows.length ? `(${rows.length}) Ask a human` : "Ask a human";
 }
+// When a card goes, the next one moves up under the pointer: the second half of a double-click must not press its buttons.
+addEventListener("click", e => { if (e.detail && performance.now() - movedAt < 700) { e.preventDefault(); e.stopPropagation(); } }, true);
 refresh();
 setInterval(refresh, 3000);
 </script>

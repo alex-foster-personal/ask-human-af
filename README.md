@@ -4,6 +4,8 @@ ask-human-af is a small local queue page where coding agents ask a person for a 
 
 Started Tue 15 Sep 2026 as a private tool. This public copy was cleaned up and published, with a fresh history, on Wed 23 Dec 2026.
 
+![Two agents with made-up requests wait in terminals while their cards queue on one page; a person approves the first and types a short reply to the second, and each agent carries on.](docs/demo.gif)
+
 ## Requirements
 
 - Linux or macOS (it uses `fcntl` file locks)
