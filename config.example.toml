@@ -1,0 +1,15 @@
+# Copy to config.toml and edit. Relative paths are relative to this file's folder.
+
+[client]
+# Where the commands reach the queue. On the server machine, use the port below.
+url = "http://127.0.0.1:8790"
+
+[server]
+port = 8790
+data_dir = "data"
+key_file = "queue.key"
+# Closed cards are deleted after this many hours.
+retain_hours = 24
+# Leave empty for use on one machine. Behind `tailscale serve`, list the logins
+# allowed in, for example ["person@example.com"].
+allowed_logins = []

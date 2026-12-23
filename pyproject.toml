@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ask-human-af"
+version = "0.1.0"
+description = "A local queue page where agents ask a person for a sign-in, approval or reply."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+authors = [{ name = "Alex Foster" }]
+dependencies = ["cryptography>=43"]
+
+[project.scripts]
+ask-human-af = "ask_human_af.cli:main"
+
+[tool.setuptools]
+packages = ["ask_human_af"]
+
+[tool.setuptools.package-data]
+ask_human_af = ["page.html"]

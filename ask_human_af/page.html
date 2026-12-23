@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ask a human</title>
+<style>
+:root { --bg:#141416; --card:#1d1d20; --ink:#ececef; --muted:#9a9aa2; --line:#2e2e33; --accent:#4c8dff; --warn:#d29922; --code:#26262b; }
+@media (prefers-color-scheme: light) { :root { --bg:#f7f7f5; --card:#fff; --ink:#1d1d1f; --muted:#6b6b70; --line:#e3e3e0; --accent:#1f6feb; --warn:#9a6700; --code:#f0f0ec; } }
+body { background:var(--bg); color:var(--ink); font:15px/1.45 system-ui, sans-serif; margin:0; padding:24px 16px; }
+main { max-width:760px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 16px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin-bottom:12px; }
+.title { font-weight:600; }
+.meta { color:var(--muted); font-size:13px; }
+.why { white-space:pre-wrap; overflow-wrap:anywhere; margin:8px 0; }
+.row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:8px; }
+code { background:var(--code); border-radius:6px; padding:4px 8px; overflow-wrap:anywhere; }
+button, a.btn { font:inherit; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:7px; padding:6px 12px; cursor:pointer; text-decoration:none; }
+button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+input[type=text] { font:inherit; flex:1; min-width:180px; padding:6px 10px; border:1px solid var(--line); border-radius:7px; background:var(--bg); color:var(--ink); }
+#status { color:var(--warn); }
+.empty { color:var(--muted); text-align:center; padding:40px 0; }
+</style>
+<main>
+  <h1>Ask a human</h1>
+  <p id="status" role="status"></p>
+  <div id="list"></div>
+</main>
+<script>
+const list = document.getElementById("list"), statusEl = document.getElementById("status");
+const shown = new Map();   // id -> element; a card is built once, so typed text survives a refresh
+
+// Card text goes in through textContent only, never as markup.
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+async function api(path, body) {
+  const options = body ? { method: "POST", headers: { "Content-Type": "application/json", "X-Ask-Human": "1" }, body: JSON.stringify(body) }
+                       : { cache: "no-store" };
+  const response = await fetch(path, options);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error);
+  return data;
+}
+async function act(id, action, body = {}) {
+  try { await api(`api/requests/${id}/${action}`, body); statusEl.textContent = ""; await refresh(); }
+  catch (err) { statusEl.textContent = err.message; }
+}
+function button(label, onclick, className = "") { return el("button", { type: "button", textContent: label, onclick, className }); }
+function copy(label, text) {
+  return button(label, async () => {
+    try { await navigator.clipboard.writeText(text); statusEl.textContent = "Copied."; }
+    catch { statusEl.textContent = "Copy failed: select the text instead."; }
+  });
+}
+function card(r) {
+  const node = el("div", { className: "card" },
+    el("div", { className: "title", textContent: r.title }),
+    el("div", { className: "meta", textContent: `${r.requester} on ${r.host}, ${new Date(r.created_at * 1000).toLocaleString()}, expires ${new Date(r.expires_at * 1000).toLocaleString()}` }),
+    el("div", { className: "why", textContent: r.why }));
+  if (r.url) node.append(el("div", { className: "row" },
+    el("a", { className: "btn", href: r.url, target: "_blank", rel: "noopener noreferrer", textContent: "Open page" }),
+    el("span", { className: "meta", textContent: r.url })));
+  if (r.code) node.append(el("div", { className: "row" }, el("code", { textContent: r.code }), copy("Copy code", r.code)));
+  if (r.command) node.append(el("div", { className: "row" }, el("code", { textContent: r.command }), copy("Copy command", r.command)));
+  const input = el("input", { type: "text", placeholder: r.response_label || (r.approval ? "Or type a condition" : "Reply"), autocomplete: "off" });
+  const secret = el("input", { type: "checkbox", checked: r.secret });
+  const send = () => input.value.trim() ? act(r.id, "respond", { text: input.value, secret: secret.checked })
+                                        : (statusEl.textContent = "Type a reply first.");
+  input.onkeydown = e => { if (e.key === "Enter" && !e.isComposing) send(); };
+  node.append(el("div", { className: "row" }, input, button("Send back", send)),
+              el("label", { className: "meta" }, secret, " The reply is a secret (can be read once)"));
+  const actions = el("div", { className: "row" });
+  if (r.approval) actions.append(button("Approve", () => act(r.id, "approve"), "primary"), button("Decline", () => act(r.id, "decline")));
+  else if (!r.needs_response) actions.append(button("Done", () => act(r.id, "done"), "primary"));
+  if (!r.approval) actions.append(button("Dismiss", () => act(r.id, "dismiss")));
+  if (r.resume_command) actions.append(copy("Copy resume command", r.resume_command));
+  node.append(actions);
+  return node;
+}
+async function refresh() {
+  let rows;
+  try { rows = await api("api/requests?status=pending"); }
+  catch (err) { statusEl.textContent = `Queue unreachable: ${err.message}`; return; }
+  if (statusEl.textContent.startsWith("Queue unreachable")) statusEl.textContent = "";
+  const live = new Set(rows.map(r => r.id));
+  for (const [id, node] of shown) if (!live.has(id)) { node.remove(); shown.delete(id); }
+  list.querySelector(".empty")?.remove();
+  for (const r of rows) if (!shown.has(r.id)) { shown.set(r.id, card(r)); list.append(shown.get(r.id)); }
+  if (!rows.length) list.append(el("div", { className: "empty", textContent: "Nothing waiting." }));
+  document.title = rows.length ? `(${rows.length}) Ask a human` : "Ask a human";
+}
+refresh();
+setInterval(refresh, 3000);
+</script>
+</html>
